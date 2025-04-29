@@ -22,6 +22,8 @@ typedef struct {
 const int neighborhood_size = 5;
 const int upper_neighborhood_size = 3;
 int image_size = 0; 
+
+int output_size = 128;
 //kernel
 float kernel[5][5] = { 
     {1, 4, 6, 4, 1},
@@ -109,34 +111,8 @@ Pair *build_upper_neighborhood_coords(int neighborhood_size)
 }
 
 
-// TODO: build the gaussian pyramid, pyramid should be a list of images
-uint8_t **gaussian_pyramid(uint8_t *image, int levels, int image_size)
-{ 
-
-    //pyramid is set as pointer to pointer to image
-    uint8_t **pyramid = (uint8_t **)malloc(levels * sizeof(uint8_t *)); 
-
-    //first level is input image
-    pyramid[0] = (uint8_t *) malloc(image_size * sizeof(uint8_t)); 
-    for (int i = 0; i < image_size; i++)
-    {
-        pyramid[0][i] = image[i]; 
-
-    }
-
-    //for every level we need to blur and downsample
-    for (int i = 1; i < levels; i++)
-    {
-
-    }
-
-
-    return pyramid;
-}
-
-
-//helpers for gaussia pyramid
-void gaussian_blur(uint8_t *input, uint8_t *output, int width, int height)
+//helpers for gaussia pyramid, doing it inplace for now
+void gaussian_blur(uint8_t *input, int width, int height, uint8_t *output)
 {
 
     //iterate over all pixels of the image
@@ -168,19 +144,79 @@ void gaussian_blur(uint8_t *input, uint8_t *output, int width, int height)
 
 }
 
-
-void downsample()
+// downsample by 2, this works!
+void downsample(uint8_t *input, int output_width, int output_height, uint8_t *output)
 {
+    for(int x = 0; x < output_width; x++)
+    {
+        for(int y = 0; y < output_height; y++)
+        {
+            // take every 2 pixels
+            output[y *(output_width) + x] = input[(2 * y* output_width) + (2*x)]; 
 
+        }
+    }
 }
 
 
 
+// TODO: build the gaussian pyramid, pyramid should be a list of images
+uint8_t **gaussian_pyramid(uint8_t *image, int levels, int width, int height)
+{ 
+
+    int image_size = width * height; 
+
+    //pyramid is set as pointer to pointer to image
+    uint8_t **pyramid = (uint8_t **)malloc(levels * sizeof(uint8_t *)); 
+
+    //first level is input image
+    pyramid[0] = (uint8_t *) malloc(image_size * sizeof(uint8_t)); 
+    for (int i = 0; i < image_size; i++)
+    {
+        pyramid[0][i] = image[i]; 
+
+    }
+
+
+    //for every level we need to blur and downsample
+    for (int i = 1; i < levels; i++)
+    {
+
+        uint8_t *blurred_image = (uint8_t *)malloc(image_size * sizeof(uint8_t));
+        gaussian_blur(image, width, height, blurred_image); 
+
+        width /= 2; 
+        height /= 2; 
+
+        image_size = width * height; 
+
+        uint8_t *downsampled_image = (uint8_t *)malloc(image_size * sizeof(uint8_t)); 
+
+        downsample(image, width, height, blurred_image);
+
+        pyramid[i] = (uint8_t *) malloc(image_size * sizeof(uint8_t)); 
+
+        //assign matrix
+        for (int j = 0; j < image_size; j++)
+        {
+            pyramid[i][j] = image[j]; 
+
+        }
+    }
+
+
+    return pyramid;
+}
+
+
+
+
 //input image
-int main(int output_size){
+int main(){
 
     normalize_kernel();
  
+    
     //initialize the new Image as random noise
     uint8_t *Is = (uint8_t *)malloc(output_size * output_size * sizeof(uint8_t)); 
 
@@ -199,17 +235,19 @@ int main(int output_size){
     int width, height, channels;
     // the last arg determines the channel number, 
     // this should be enough to downsample
+    // Ia needs to be divisible by 2 * levels
     uint8_t *Ia = stbi_load("input1.jpg", &width, &height, &channels, 1); 
 
-    image_size = width * height;
+    uint8_t ** Ga = gaussian_pyramid(Ia, 5, width, height);
 
-    uint8_t *blurred_Ia = (uint8_t *)malloc(image_size * sizeof(uint8_t)); 
 
-    gaussian_blur(Ia, blurred_Ia, width, height); 
+    for (int i = 0; i < 5; i++) {
+        char filename[64]; // buffer for filename
+        sprintf(filename, "pyramid_level%d.jpg", i); // generate filename like pyramid_level0.jpg, pyramid_level1.jpg, etc.
 
-    //here for debugging, blurring works
-    stbi_write_jpg("blurred_output.jpg", width, height, 1, blurred_Ia, width);
-
+        //printf("Saving %s (size %d x %d)\n", filename, width/(1 << i), height/(1 << i));
+        stbi_write_jpg(filename, width/(1 << i), height/(1 << i), 1, Ga[i], width/(1 << i));
+    }
     
     return 0; 
 
