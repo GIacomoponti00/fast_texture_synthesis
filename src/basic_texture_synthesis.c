@@ -212,7 +212,7 @@ uint8_t **gaussian_pyramid(uint8_t *image, int levels, int width, int height)
         //assign matrix
         for (int j = 0; j < image_size; j++)
         {
-            pyramid[i][j] = blurred_image[j]; 
+            pyramid[i][j] = downsampled_image[j]; 
 
         }
 
@@ -305,13 +305,28 @@ Pair find_best_match(uint8_t **Ga, uint8_t **Gs, int level, int xs, int ys,
     uint8_t *Ns = build_neighborhood(Gs, level_dim_s, level, xs, ys,
                     neighborhood, neighborhood_size,
                     upper_neighborhood, upper_neighborhood_size);
+    
+    /*
+        //to debug:
+        int tot_size = neighborhood_size;
+        if (L < 4) {
+            tot_size += upper_neighborhood_size;
+        }
+        if(L==4){
+        printf("Neighborhood values at level %d, pixel (%d, %d):\n", L, xs, ys);
+        for (int i = 0; i < 12; i++) {
+            printf("%d ", Ns[i]);
+        }}
+        //end of debug
+        */
 
 
     #ifdef DEBUG
         printf("Built neighborhood for coords: %d, %d ", xs, ys);  
     #endif
 
-    const int total_size = neighborhood_size + (level < 4 ? upper_neighborhood_size : 0);
+    const int total_size = 12 + (level < 4 ? 9 : 0);
+    
 
     for (int x = 0; x < level_dim_a[level]; x++) {
         for (int y = 0; y < level_dim_a[level]; y++) {
