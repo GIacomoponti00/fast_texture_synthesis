@@ -165,7 +165,7 @@ void downsample(uint8_t *input, int output_width, int output_height, uint8_t *ou
         for(int y = 0; y < output_height; y++)
         {
             // take every 2 pixels
-            output[y *(output_width) + x] = input[(2 * y* output_width) + (2*x)]; 
+            output[y *(output_width) + x] = input[(2 * y* 2 * output_width) + (2*x)]; 
 
         }
     }
@@ -196,7 +196,7 @@ uint8_t **gaussian_pyramid(uint8_t *image, int levels, int width, int height)
     {
 
         uint8_t *blurred_image = (uint8_t *)malloc(image_size * sizeof(uint8_t));
-        gaussian_blur(image, width, height, blurred_image); 
+        gaussian_blur(pyramid[i-1], width, height, blurred_image); 
 
         width /= 2; 
         height /= 2; 
@@ -215,11 +215,28 @@ uint8_t **gaussian_pyramid(uint8_t *image, int levels, int width, int height)
             pyramid[i][j] = blurred_image[j]; 
 
         }
+
+        free(blurred_image);
+        free(downsampled_image);
+
     }
 
 
     return pyramid;
 }
+
+
+
+//sum of squared differences
+float  match_neighborhood(uint8_t *Na, uint8_t *Ns, int neighborhood_size){
+    float sum = 0.0f;
+    for (int i = 0; i < neighborhood_size; i++){
+        float diff = (float)Na[i] - (float)Ns[i];
+        sum+=diff*diff;
+    }
+    return sum;
+}
+
 
 
 // build neighborhood from gaussian pyramid G, (width, height) for level L 
@@ -234,7 +251,7 @@ uint8_t *build_neighborhood(uint8_t **G, int *level_dim, int level, int x, int y
         printf("Building neighborhood for coords: %d, %d at level: %d \n", x, y, level); 
     #endif
 
-    int tot_size = neighborhood_size + (level < 4 ? upper_neighborhood_size : 0);
+    int tot_size = 12 + (level < 4 ? 9 : 0);
     uint8_t *pixels = malloc(tot_size * sizeof(uint8_t));
  
     int w = level_dim[level]; 
@@ -260,8 +277,8 @@ uint8_t *build_neighborhood(uint8_t **G, int *level_dim, int level, int x, int y
         for (int n = 0; n<9; n++){
             int i = upper_neighborhood_coords[n].x;
             int j = upper_neighborhood_coords[n].y;
-            int yy = ((y/2) + i)%hu;
-            int xx = ((x/2) + j)%wu;
+            int yy = ((y/2) + j + wu)%wu;
+            int xx = ((x/2) + i + hu)%hu;
             pixels[n+12] = G[level+1][xx*wu + yy];
         }
     }
@@ -269,19 +286,6 @@ uint8_t *build_neighborhood(uint8_t **G, int *level_dim, int level, int x, int y
     return pixels;
  
  }
-
-
-//sum of squared differences
-float  match_neighborhood(uint8_t *Na, uint8_t *Ns, int neighborhood_size){
-    float sum = 0.0f;
-    for (int i = 0; i < neighborhood_size; i++){
-        float diff = (float)Na[i] - (float)Ns[i];
-        sum+=diff*diff;
-    }
-    return sum;
-}
-
-
 
 
 Pair find_best_match(uint8_t **Ga, uint8_t **Gs, int level, int xs, int ys, 
@@ -365,6 +369,9 @@ int main(){
 
     uint8_t ** Ga = gaussian_pyramid(Ia, 5, width, height);
     uint8_t ** Gs = gaussian_pyramid(Is, 5, output_size, output_size); 
+
+    int level_dim_a[] = {64, 32, 16, 8, 4};    
+    int level_dim_s[] = {128, 64, 32, 16, 8}; 
     
     
 
@@ -373,7 +380,7 @@ int main(){
         sprintf(filename, "pyramid_level_random%d.jpg", i); // generate filename like pyramid_level0.jpg, pyramid_level1.jpg, etc.
 
         //printf("Saving %s (size %d x %d)\n", filename, width/(1 << i), height/(1 << i));
-        stbi_write_jpg(filename, width/(1 << i), height/(1 << i), 1, Gs[i], width/(1 << i));
+        stbi_write_jpg(filename, level_dim_a[i], level_dim_a[i], 1, Ga[i], 100);
     }
     
     if (Ia == NULL) {
@@ -408,9 +415,6 @@ int main(){
         printf("Pair %d: (%d, %d)\n", i, upper_neighborhood_coords[i].x, upper_neighborhood_coords[i].y);
     }
     #endif 
-
-    int level_dim_a[] = {64, 32, 16, 8, 4};    
-    int level_dim_s[] = {128, 64, 32, 16, 8}; 
     
     for(int level = 4; level >= 0; level--)
     { 
