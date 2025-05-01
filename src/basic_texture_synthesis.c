@@ -205,14 +205,14 @@ uint8_t **gaussian_pyramid(uint8_t *image, int levels, int width, int height)
 
         uint8_t *downsampled_image = (uint8_t *)malloc(image_size * sizeof(uint8_t)); 
 
-        downsample(image, width, height, blurred_image);
+        downsample(blurred_image, width, height, downsampled_image);
 
         pyramid[i] = (uint8_t *) malloc(image_size * sizeof(uint8_t)); 
 
         //assign matrix
         for (int j = 0; j < image_size; j++)
         {
-            pyramid[i][j] = image[j]; 
+            pyramid[i][j] = blurred_image[j]; 
 
         }
     }
