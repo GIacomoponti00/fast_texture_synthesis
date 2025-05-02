@@ -1,0 +1,8 @@
+{
+    "files.associations": {
+        "string.h": "c",
+        "stb_image_write.h": "c",
+        "stb_image.h": "c",
+        "stdio.h": "c"
+    }
+}
