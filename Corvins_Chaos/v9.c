@@ -23,7 +23,8 @@ typedef struct TSVQNode {
 #define CHANNELS 3
 #define LEVELS 4
 #define NBH 13
-#define TSVQ 1
+#define TSVQ 0
+#define VAR_TH 10
 
 byte* initialize(int outputSize);
 byte* buildPyramid(byte* i, int img_size);
@@ -49,9 +50,9 @@ byte* textureSynthesis(byte* ia, int outputLen){
     byte* is = initialize(outputLen);
     byte* ga = buildPyramid(ia, INPUT_LEN);
     TSVQNode** baeume;
-    if(TSVQ){
+    // if(TSVQ){
         baeume = buildTSVQPyramide(ga, outputLen);
-    }
+    // }
     byte* gs = buildPyramid(is, outputLen);
     int outputSize = outputLen * outputLen * CHANNELS;
 
@@ -60,15 +61,14 @@ byte* textureSynthesis(byte* ia, int outputLen){
         int s_levelSize = outputLen >> l;
         byte* g = &gs[l * outputSize];
         for (int xs = 0; xs < s_levelSize; xs++){
-            fflush(stdout);
             for (int ys = 0; ys < s_levelSize; ys++){
                 byte* c;
-                if(TSVQ){
+                // if(TSVQ){
                     c = findBestTSVQMatch(baeume, ga, gs, l, xs, ys, outputLen);
-                }
-                else{
-                    c = findBestMatch(ga, gs, l, xs, ys, outputLen);
-                }
+                // }
+                // else{
+                //     c = findBestMatch(ga, gs, l, xs, ys, outputLen);
+                // }
                 int pixel = l * outputSize + xs * s_levelSize * CHANNELS + ys * CHANNELS;
                 g[(xs * s_levelSize + ys) * CHANNELS + 0] = c[0];
                 g[(xs * s_levelSize + ys) * CHANNELS + 1] = c[1];
@@ -80,9 +80,9 @@ byte* textureSynthesis(byte* ia, int outputLen){
     reconPyramide(is, gs, outputLen);
     free(gs);
     free(ga);
-    if(TSVQ){
+    // if(TSVQ){
         freeBaum(baeume);
-    }
+    // }
     return is;
 }
 
@@ -349,7 +349,7 @@ TSVQNode* buildTSVQTree(byte* nbhs, int* idc, int num_idc, int nbhSize, TSVQNode
 
     TSVQNode* node = malloc(sizeof(TSVQNode));
     if(!node){return NULL;}
-    if (var_max < 100){
+    if (var_max < VAR_TH){
         node->dimension = idc[0];
         node->centroid = centre;
         node->lower = NULL;
