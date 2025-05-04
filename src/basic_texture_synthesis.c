@@ -22,10 +22,10 @@ typedef struct {
 } Pair; 
 
 //----------------constants---------------------//
-const int neighborhood_size = 5; 
+const int neighborhood_size = 9; 
 const int upper_neighborhood_size = 3;
 //hardcoded need to be computed from sizes!!
-const int neighborhood_pairs = 12;
+const int neighborhood_pairs = 40;
 const int upper_neighborhood_pairs = 9; 
 
 const int L__ = 5;
@@ -134,7 +134,7 @@ void gaussian_blur(uint8_t *input, int width, int height, uint8_t *output)
         for(int y = 0; y < height; y++)
         {
 
-            float sum = 0.0f; 
+            float sum[3] = {0,0,0}; //process 3 channels
 
             //kernel contribution to the pixel
             for (int ky = -2; ky <= 2; ky++) {
@@ -143,15 +143,19 @@ void gaussian_blur(uint8_t *input, int width, int height, uint8_t *output)
                     // but maybe can also be done with zero padding
                     int iy = (y + ky + height) % height; 
                     int ix = (x + kx + width) % width;
-                    sum += input[iy * width + ix] * kernel[ky + 2][kx + 2];
+                    for (int u=0;u<3;u++){
+                        sum[u] += input[3*(iy * width + ix)+u] * kernel[ky + 2][kx + 2];
+                    }
                 }
             }
 
-            //clip 
-            if (sum < 0.0f) sum = 0.0f;
-            if (sum > 255.0f) sum = 255.0f;
+            
 
-            output[y * width + x] = (uint8_t)(sum);
+            for(int u=0;u<3;u++){
+                if (sum[u] < 0.0f) sum[u] = 0.0f;//clip 
+                if (sum[u] > 255.0f) sum[u] = 255.0f;//clip 
+                output[3*(y * width + x) + u] = (uint8_t)(sum[u]);
+            }
         }
     }
 
@@ -165,7 +169,9 @@ void downsample(uint8_t *input, int output_width, int output_height, uint8_t *ou
         for(int y = 0; y < output_height; y++)
         {
             // take every 2 pixels
-            output[y *(output_width) + x] = input[(2 * y* 2 * output_width) + (2*x)]; 
+            for(int u=0;u<3;u++){
+                output[3*(y *(output_width) + x)+ u] = input[3*((2 * y* 2 * output_width) + (2*x))+u]; 
+            }
 
         }
     }
@@ -183,8 +189,8 @@ uint8_t **gaussian_pyramid(uint8_t *image, int levels, int width, int height)
     uint8_t **pyramid = (uint8_t **)malloc(levels * sizeof(uint8_t *)); 
 
     //first level is input image
-    pyramid[0] = (uint8_t *) malloc(image_size * sizeof(uint8_t)); 
-    for (int i = 0; i < image_size; i++)
+    pyramid[0] = (uint8_t *) malloc(image_size * 3 * sizeof(uint8_t)); 
+    for (int i = 0; i < image_size*3; i++)
     {
         pyramid[0][i] = image[i]; 
 
@@ -195,7 +201,7 @@ uint8_t **gaussian_pyramid(uint8_t *image, int levels, int width, int height)
     for (int i = 1; i < levels; i++)
     {
 
-        uint8_t *blurred_image = (uint8_t *)malloc(image_size * sizeof(uint8_t));
+        uint8_t *blurred_image = (uint8_t *)malloc(image_size *3* sizeof(uint8_t));
         gaussian_blur(pyramid[i-1], width, height, blurred_image); 
 
         width /= 2; 
@@ -203,14 +209,14 @@ uint8_t **gaussian_pyramid(uint8_t *image, int levels, int width, int height)
 
         image_size = width * height; 
 
-        uint8_t *downsampled_image = (uint8_t *)malloc(image_size * sizeof(uint8_t)); 
+        uint8_t *downsampled_image = (uint8_t *)malloc(image_size *3* sizeof(uint8_t)); 
 
         downsample(blurred_image, width, height, downsampled_image);
 
-        pyramid[i] = (uint8_t *) malloc(image_size * sizeof(uint8_t)); 
+        pyramid[i] = (uint8_t *) malloc(image_size *3* sizeof(uint8_t)); 
 
         //assign matrix
-        for (int j = 0; j < image_size; j++)
+        for (int j = 0; j < image_size*3; j++)
         {
             pyramid[i][j] = downsampled_image[j]; 
 
@@ -228,9 +234,9 @@ uint8_t **gaussian_pyramid(uint8_t *image, int levels, int width, int height)
 
 
 //sum of squared differences
-float  match_neighborhood(uint8_t *Na, uint8_t *Ns, int neighborhood_size){
+float  match_neighborhood(uint8_t *Na, uint8_t *Ns, int n_size){
     float sum = 0.0f;
-    for (int i = 0; i < neighborhood_size; i++){
+    for (int i = 0; i < n_size*3; i++){
         float diff = (float)Na[i] - (float)Ns[i];
         sum+=diff*diff;
     }
@@ -251,8 +257,8 @@ uint8_t *build_neighborhood(uint8_t **G, int *level_dim, int level, int x, int y
         printf("Building neighborhood for coords: %d, %d at level: %d \n", x, y, level); 
     #endif
 
-    int tot_size = 12 + (level < 4 ? 9 : 0);
-    uint8_t *pixels = malloc(tot_size * sizeof(uint8_t));
+    int tot_size = neighborhood_pairs + (level < 4 ? 9 : 0);
+    uint8_t *pixels = malloc(tot_size *3* sizeof(uint8_t));
  
     int w = level_dim[level]; 
     int h = w;
@@ -260,14 +266,15 @@ uint8_t *build_neighborhood(uint8_t **G, int *level_dim, int level, int x, int y
     
     //fill from current pyramid level  
     //needs to be changed
-    int tot_pairs = 12;
 
-    for (int k=0; k < tot_pairs; k++){
+    for (int k=0; k < neighborhood_pairs; k++){
         int i = neighborhood_coords[k].x;
         int j = neighborhood_coords[k].y;
         int yy = (y+j+w)%w;
         int xx = (x+i+h)%h;
-        pixels[k] = G[level][xx*w + yy];
+        for(int u=0; u<3;u++){
+            pixels[3*k + u] = G[level][3*(xx*w + yy) + u];
+        }
     }
  
     //fill from upper neighborhood
@@ -279,7 +286,9 @@ uint8_t *build_neighborhood(uint8_t **G, int *level_dim, int level, int x, int y
             int j = upper_neighborhood_coords[n].y;
             int yy = ((y/2) + j + wu)%wu;
             int xx = ((x/2) + i + hu)%hu;
-            pixels[n+12] = G[level+1][xx*wu + yy];
+            for(int u=0;u<3;u++){
+                pixels[(3*(n+neighborhood_pairs))+u] = G[level+1][3*(xx*wu + yy) + u];
+            }
         }
     }
  
@@ -306,26 +315,13 @@ Pair find_best_match(uint8_t **Ga, uint8_t **Gs, int level, int xs, int ys,
                     neighborhood, neighborhood_size,
                     upper_neighborhood, upper_neighborhood_size);
     
-    /*
-        //to debug:
-        int tot_size = neighborhood_size;
-        if (L < 4) {
-            tot_size += upper_neighborhood_size;
-        }
-        if(L==4){
-        printf("Neighborhood values at level %d, pixel (%d, %d):\n", L, xs, ys);
-        for (int i = 0; i < 12; i++) {
-            printf("%d ", Ns[i]);
-        }}
-        //end of debug
-        */
 
 
     #ifdef DEBUG
         printf("Built neighborhood for coords: %d, %d ", xs, ys);  
     #endif
 
-    const int total_size = 12 + (level < 4 ? 9 : 0);
+    const int total_size = neighborhood_pairs + (level < 4 ? 9 : 0);
     
 
     for (int x = 0; x < level_dim_a[level]; x++) {
@@ -362,7 +358,7 @@ int main(){
     normalize_kernel();
 
     //initialize the new Image as random noise
-    uint8_t *Is = (uint8_t *)malloc(output_size * output_size * sizeof(uint8_t)); 
+    uint8_t *Is = (uint8_t *)malloc(output_size * output_size *3* sizeof(uint8_t)); 
 
     if (Is == NULL) {
         printf("Memory allocation failed!\n");
@@ -370,7 +366,7 @@ int main(){
     }
 
     //initialize the image as random noise
-    for (int i = 0; i < output_size * output_size; i++) {
+    for (int i = 0; i < output_size * output_size*3; i++) {
         Is[i] = rand() % 256;
     }
 
@@ -380,7 +376,7 @@ int main(){
     // the last arg determines the channel number, 
     // this should be enough to downsample
     // Ia needs to be divisible by 2 * levels
-    uint8_t *Ia = stbi_load("input1.jpg", &width, &height, &channels, 1); 
+    uint8_t *Ia = stbi_load("input_color.jpg", &width, &height, &channels, 3); 
 
     uint8_t ** Ga = gaussian_pyramid(Ia, 5, width, height);
     uint8_t ** Gs = gaussian_pyramid(Is, 5, output_size, output_size); 
@@ -395,7 +391,7 @@ int main(){
         sprintf(filename, "pyramid_level_random%d.jpg", i); // generate filename like pyramid_level0.jpg, pyramid_level1.jpg, etc.
 
         //printf("Saving %s (size %d x %d)\n", filename, width/(1 << i), height/(1 << i));
-        stbi_write_jpg(filename, level_dim_a[i], level_dim_a[i], 1, Ga[i], 100);
+        stbi_write_jpg(filename, level_dim_a[i], level_dim_a[i], 3, Ga[i], 100);
     }
     
     if (Ia == NULL) {
@@ -412,7 +408,7 @@ int main(){
 
     #ifdef DEBUG
         printf("Printing neighborhood pairs: \n");
-        for (int i = 0; i < 12; i++) {
+        for (int i = 0; i < 40; i++) {
             printf("Pair %d: (%d, %d)\n", i, neighborhood_coords[i].x, neighborhood_coords[i].y);
         }
     #endif
@@ -451,15 +447,16 @@ int main(){
                 #ifdef DEBUG 
                 printf("Best match found!");
                 #endif
-
-                Gs[level][x*level_dim_s[level] + y] = Ga[level][best.x * level_dim_a[level] + best.y];
+                for(int u=0;u<3;u++){
+                    Gs[level][3*(x*level_dim_s[level] + y)+u] = Ga[level][3*(best.x * level_dim_a[level] + best.y)+u];
+                }
             }
         }
         
     }
 
     //stbi_image_free(Ia);
-    stbi_write_jpg("synthesized.jpg", 128, 128, 1, Gs[0], 100);
+    stbi_write_jpg("synthesized2.jpg", 128, 128, 3, Gs[0], 100);
 
     return 0;
 }
