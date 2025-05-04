@@ -14,7 +14,7 @@ typedef unsigned char byte;
 
 typedef struct TSVQNode {
     int dimension;
-    double val;
+    byte* centroid;
     struct TSVQNode* lower;
     struct TSVQNode* higher;
 } TSVQNode;
@@ -23,6 +23,7 @@ typedef struct TSVQNode {
 #define CHANNELS 3
 #define LEVELS 4
 #define NBH 13
+#define TSVQ 1
 
 byte* initialize(int outputSize);
 byte* buildPyramid(byte* i, int img_size);
@@ -47,7 +48,10 @@ double var(byte* nbhs, int* idc, int num_idc, int dim, int nbhSize, double mean)
 byte* textureSynthesis(byte* ia, int outputLen){
     byte* is = initialize(outputLen);
     byte* ga = buildPyramid(ia, INPUT_LEN);
-    TSVQNode** baeume = buildTSVQPyramide(ga, outputLen);
+    TSVQNode** baeume;
+    if(TSVQ){
+        baeume = buildTSVQPyramide(ga, outputLen);
+    }
     byte* gs = buildPyramid(is, outputLen);
     int outputSize = outputLen * outputLen * CHANNELS;
 
@@ -56,9 +60,15 @@ byte* textureSynthesis(byte* ia, int outputLen){
         int s_levelSize = outputLen >> l;
         byte* g = &gs[l * outputSize];
         for (int xs = 0; xs < s_levelSize; xs++){
+            fflush(stdout);
             for (int ys = 0; ys < s_levelSize; ys++){
-                // byte* c = findBestMatch(ga, gs, l, xs, ys, outputLen);
-                byte* c = findBestTSVQMatch(baeume, ga, gs, l, xs, ys, outputLen);
+                byte* c;
+                if(TSVQ){
+                    c = findBestTSVQMatch(baeume, ga, gs, l, xs, ys, outputLen);
+                }
+                else{
+                    c = findBestMatch(ga, gs, l, xs, ys, outputLen);
+                }
                 int pixel = l * outputSize + xs * s_levelSize * CHANNELS + ys * CHANNELS;
                 g[(xs * s_levelSize + ys) * CHANNELS + 0] = c[0];
                 g[(xs * s_levelSize + ys) * CHANNELS + 1] = c[1];
@@ -70,7 +80,9 @@ byte* textureSynthesis(byte* ia, int outputLen){
     reconPyramide(is, gs, outputLen);
     free(gs);
     free(ga);
-    freeBaum(baeume);
+    if(TSVQ){
+        freeBaum(baeume);
+    }
     return is;
 }
 
@@ -244,19 +256,19 @@ int match(byte* na, byte* ns, int len){
 }
 
 int matchTSVQ(TSVQNode* node, byte* ns, int len){
-    int dim = node->dimension;
-    double value = node->val;
-    while (value != -1){
-        if((double) ns[dim] < value){
+    int cnt = 0;
+    while (node->lower && node->higher){
+        fflush(stdout);
+        int dst_lo = match(node->lower->centroid, ns, len);
+        int dst_hi = match(node->higher->centroid, ns, len);
+        if(dst_lo < dst_hi){
             node = node->lower;
         }
         else{
             node = node->higher;
         }
-        dim = node->dimension;
-        value = node->val;
     }
-    return dim;
+    return node->dimension;
 }
 
 void reconPyramide(byte* is, byte* gs, int outputSize){
@@ -319,11 +331,14 @@ TSVQNode* buildTSVQLevel(byte* ga, int level, int outputLen){
 }
 
 TSVQNode* buildTSVQTree(byte* nbhs, int* idc, int num_idc, int nbhSize, TSVQNode* parent){
+    byte* centre = (byte*) malloc(nbhSize);
+    if(!centre){return NULL;}
     int dim = 0;
     double mean_dim = 0;
     double var_max = 0;
     for (int d = 0; d < nbhSize; d++){
         double curr_mean = mean(nbhs, idc, num_idc, d, nbhSize);
+        centre[d] = curr_mean;
         double curr_var = var(nbhs, idc, num_idc, d, nbhSize, curr_mean);
         if (curr_var > var_max){
             dim = d;
@@ -336,13 +351,13 @@ TSVQNode* buildTSVQTree(byte* nbhs, int* idc, int num_idc, int nbhSize, TSVQNode
     if(!node){return NULL;}
     if (var_max < 100){
         node->dimension = idc[0];
-        node->val = -1;
+        node->centroid = centre;
         node->lower = NULL;
         node->higher = NULL;
     }
     else{
         node->dimension = dim;
-        node->val = mean_dim;
+        node->centroid = centre;
 
         int lower_cnt = 0;
         for (int i = 0; i < num_idc; i++){
@@ -402,6 +417,7 @@ void freeTSVQ(TSVQNode* node){
     }
     freeTSVQ(node->lower);
     freeTSVQ(node->higher);
+    free(node->centroid);
     free(node);
 }
 
