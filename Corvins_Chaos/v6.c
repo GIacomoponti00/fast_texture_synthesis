@@ -30,18 +30,22 @@ int wrap(int idx, int size);
 // Synthese
 
 byte* textureSynthesis(byte* ia, int outputSize){
+    printf("1\n");
     byte* is = initailize(outputSize);
+    printf("2\n");
     byte* ga = buildPyramid(ia, INPUT_SIZE);
+    printf("3\n");
     byte* gs = buildPyramid(is, outputSize);
+    printf("4\n");
     int levelSize_gs = outputSize * outputSize * CHANNELS;
 
-    // Phase 1
     for (int l = LEVELS - 1; l >= 0; l--){
         printf("Level %d\n", l);
         int size_l = outputSize >> l;
         byte* g = &gs[l * levelSize_gs];
         for (int xs = 0; xs < size_l; xs++){
             for (int ys = 0; ys < size_l; ys++){
+                printf("5\n");
                 byte* c = findBestMatch(ga, gs, l, xs, ys, size_l, levelSize_gs);
                 int pixel = l * levelSize_gs + xs * size_l * CHANNELS + ys * CHANNELS;
                 g[(xs * size_l + ys) * CHANNELS + 0] = c[0];
@@ -95,8 +99,11 @@ byte* buildPyramid(byte* i, int img_size) {
 }
 byte* findBestMatch(byte* ga, byte* gs, int l, int xs, int ys, int size_l, int levelSize){
     int nbh = NBH - 2 * l;
+    printf("6\n");
     byte* ns = buildNeighbourhood(gs, l, xs, ys, size_l, levelSize);
+    printf("7\n");
     byte* na_best = buildNeighbourhood(ga, l, 0, 0, size_l, levelSize);
+    printf("8\n");
     byte* pnt = &ga[l * levelSize];
     byte* c = malloc(3);
     if(!c){ return NULL; }

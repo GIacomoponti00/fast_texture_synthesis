@@ -118,9 +118,9 @@ byte* findBestMatch(byte* ga, byte* gs, int l, int xs, int ys, int outputLen){
     int s_levelSize = outputLen >> l;
     int inputSize = INPUT_LEN * INPUT_LEN * CHANNELS;
     int outputSize = outputLen * outputLen * CHANNELS;
-    byte* ns = buildNeighbourhood(gs, l, xs, ys, a_levelSize, inputSize);
-    byte* na_best = buildNeighbourhood(ga, l, 0, 0, s_levelSize, outputSize);
-    byte* pnt = &ga[l * outputSize];
+    byte* ns = buildNeighbourhood(gs, l, xs, ys, s_levelSize, outputSize);
+    byte* na_best = buildNeighbourhood(ga, l, 0, 0, a_levelSize, inputSize);
+    byte* pnt = &ga[l * inputSize];
     c[0] = pnt[0]; c[1] = pnt[1]; c[2] = pnt[2];
 
     int len = 0;
@@ -133,10 +133,9 @@ byte* findBestMatch(byte* ga, byte* gs, int l, int xs, int ys, int outputLen){
     }
 
     int dst = match(na_best, ns, len);
-
     for (int xa = 0; xa < s_levelSize; xa++){
         for (int ya = 0; ya < s_levelSize; ya++){
-            byte* na = buildNeighbourhood(ga, l, xa, ya, s_levelSize, outputSize);
+            byte* na = buildNeighbourhood(ga, l, xa, ya, a_levelSize, inputSize);
             int newDst = match(na, ns, len);
             if (newDst < dst){
                 dst = newDst;
@@ -160,10 +159,13 @@ byte* findBestTSVQMatch(TSVQNode** baeume, byte* ga, byte* gs, int l, int xs, in
     if(!c){ return NULL; }
     int nbh = NBH - 2 * l;
     int a_levelSize = INPUT_LEN >> l;
+    int s_levelSize = outputLen >> l;
     int inputSize = INPUT_LEN * INPUT_LEN * CHANNELS;
     int outputSize = outputLen * outputLen * CHANNELS;
-    byte* ns = buildNeighbourhood(gs, l, xs, ys, a_levelSize, inputSize);
-    byte* pnt = &ga[l * outputSize];
+    
+    byte* ns = buildNeighbourhood(gs, l, xs, ys, s_levelSize, outputSize);
+    
+    byte* pnt = &ga[l * inputSize];
     TSVQNode* baum = baeume[l];
     int len = 0;
     int current_fields = nbh * nbh / 2 + 1;
@@ -173,13 +175,14 @@ byte* findBestTSVQMatch(TSVQNode** baeume, byte* ga, byte* gs, int l, int xs, in
     else{
         len = current_fields * CHANNELS;
     }
+    
     int node_idx = matchTSVQ(baum, ns, len);
-    int x = node_idx / a_levelSize;
-    int y = node_idx % a_levelSize;
+    int x = node_idx / s_levelSize;
+    int y = node_idx % s_levelSize;
 
-    c[0] = pnt[x * a_levelSize * CHANNELS + y * CHANNELS];
-    c[1] = pnt[x * a_levelSize * CHANNELS + y * CHANNELS + 1];
-    c[2] = pnt[x * a_levelSize * CHANNELS + y * CHANNELS + 2];
+    c[0] = pnt[x * s_levelSize * CHANNELS + y * CHANNELS];
+    c[1] = pnt[x * s_levelSize * CHANNELS + y * CHANNELS + 1];
+    c[2] = pnt[x * s_levelSize * CHANNELS + y * CHANNELS + 2];
 
     free(ns);
     return c;
@@ -199,7 +202,6 @@ byte* buildNeighbourhood(byte* g, int l, int x, int y, int levelSize, int fst_le
     }
     byte* n = malloc(bufferSize);
     int cnt = 0;
-
     int maxJ = offset;
     for (int i = -offset; i <= 0; i++){
         if (i == 0){maxJ = 0;}
@@ -287,19 +289,21 @@ TSVQNode* buildTSVQLevel(byte* ga, int level, int outputLen){
     byte* nbhs = malloc(full_level * nbhSize);
     if(!nbhs){return NULL;}
 
+    int a_levelSize = INPUT_LEN >> level;
     int s_levelSize = outputLen >> level;
+    int inputSize = INPUT_LEN * INPUT_LEN * CHANNELS;
     int outputSize = outputLen * outputLen * CHANNELS;
-
+    
     for (int x = 0; x < levelLen; x++){
         for (int y = 0; y < levelLen; y++){
-            byte* nbh = buildNeighbourhood(ga, level, x, y, s_levelSize, levelLen);
+            byte* nbh = buildNeighbourhood(ga, level, x, y, a_levelSize, inputSize);
             for (int d = 0; d < nbhSize; d++){
                 nbhs[(x * levelLen + y) * nbhSize + d] = nbh[d];
             }
             free(nbh);
         }
     }
-
+    
     int* idc = malloc(full_level * sizeof(int));
     if(!idc){return NULL;}
     for (int i = 0; i < full_level; i++)
