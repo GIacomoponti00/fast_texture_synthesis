@@ -32,7 +32,7 @@ byte* findBestMatch(byte* ga, byte* gs, int l, int xs, int ys, int outputLen);
 byte* buildNeighbourhood(byte* g, int l, int x, int y, int levelSize, int outputSize);
 int match(byte* na, byte* ns, int l);
 void reconPyramide(byte* is, byte* gs, int outputSize);
-void savePyramidImageLevel(byte* g, int img_size, int l);
+void savePyramidImageLevel(byte* g, int img_size, int l, char* s);
 void saveTexture(byte* i, int img_size, const char* s);
 int wrap(int idx, int size);
 TSVQNode** buildTSVQPyramide(byte* ga, int outputLen);
@@ -49,9 +49,9 @@ double var(byte* nbhs, int* idc, int num_idc, int dim, int nbhSize, double mean)
 byte* textureSynthesis(byte* ia, int outputLen){
     byte* is = initialize(outputLen);
     byte* ga = buildPyramid(ia, INPUT_LEN);
-    TSVQNode** baeume;
+    // TSVQNode** baeume;
     // if(TSVQ){
-        baeume = buildTSVQPyramide(ga, outputLen);
+        // baeume = buildTSVQPyramide(ga, outputLen);
     // }
     byte* gs = buildPyramid(is, outputLen);
     int outputSize = outputLen * outputLen * CHANNELS;
@@ -64,10 +64,10 @@ byte* textureSynthesis(byte* ia, int outputLen){
             for (int ys = 0; ys < s_levelSize; ys++){
                 byte* c;
                 // if(TSVQ){
-                    c = findBestTSVQMatch(baeume, ga, gs, l, xs, ys, outputLen);
+                    // c = findBestTSVQMatch(baeume, ga, gs, l, xs, ys, outputLen);
                 // }
                 // else{
-                //     c = findBestMatch(ga, gs, l, xs, ys, outputLen);
+                    c = findBestMatch(ga, gs, l, xs, ys, outputLen);
                 // }
                 int pixel = l * outputSize + xs * s_levelSize * CHANNELS + ys * CHANNELS;
                 g[(xs * s_levelSize + ys) * CHANNELS + 0] = c[0];
@@ -81,7 +81,7 @@ byte* textureSynthesis(byte* ia, int outputLen){
     free(gs);
     free(ga);
     // if(TSVQ){
-        freeBaum(baeume);
+        // freeBaum(baeume);
     // }
     return is;
 }
@@ -145,13 +145,13 @@ byte* findBestMatch(byte* ga, byte* gs, int l, int xs, int ys, int outputLen){
     }
 
     int dst = match(na_best, ns, len);
-    for (int xa = 0; xa < s_levelSize; xa++){
-        for (int ya = 0; ya < s_levelSize; ya++){
+    for (int xa = 0; xa < a_levelSize; xa++){
+        for (int ya = 0; ya < a_levelSize; ya++){
             byte* na = buildNeighbourhood(ga, l, xa, ya, a_levelSize, inputSize);
             int newDst = match(na, ns, len);
             if (newDst < dst){
                 dst = newDst;
-                int idx = xa * s_levelSize * CHANNELS + ya * CHANNELS;
+                int idx = xa * a_levelSize * CHANNELS + ya * CHANNELS;
                 c[0] = pnt[idx]; c[1] = pnt[idx+1]; c[2] = pnt[idx+2];
                 free(na_best);
                 na_best = na;
@@ -450,11 +450,11 @@ int load_full_image_rgba(const char *filename, byte* image) {
     return 1;
 }
 
-void savePyramidImageLevel(byte* g, int img_size, int l) {
+void savePyramidImageLevel(byte* g, int img_size, int l, char* s) {
     byte* pnt = &g[l * img_size * img_size * CHANNELS];
-    int lvl_size = img_size / (1 << l);
+    int lvl_size = img_size >> l;
     char filename[50];
-    snprintf(filename, sizeof(filename), "output/pyramid_level_%d.png", l);
+    snprintf(filename, sizeof(filename), "output/%s_pyramid_level_%d.png", s, l);
     stbi_write_png(filename, lvl_size, lvl_size, CHANNELS, pnt, lvl_size * CHANNELS);
 }
 
