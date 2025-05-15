@@ -27,8 +27,6 @@ void reconPyramide(byte* is, byte* gs, int outputSize);
 void savePyramidImageLevel(byte* g, int img_size, int l, char* s);
 void saveTexture(byte* i, int img_size, const char* s);
 int wrap(int idx, int size);
-double mean(byte* nbhs, int* idc, int num_idc, int dim, int nbhSize);
-double var(byte* nbhs, int* idc, int num_idc, int dim, int nbhSize, double mean);
 
 // Synthese
 
@@ -59,7 +57,6 @@ byte* textureSynthesis(byte* ia, int outputLen){
     free(ga);
     return is;
 }
-
 
 byte* initialize(int outputSize){
     byte* is = malloc(outputSize * outputSize * CHANNELS);
@@ -197,26 +194,6 @@ int match(byte* na, byte* ns, int len){
 
 void reconPyramide(byte* is, byte* gs, int outputSize){
     memcpy(is, gs, outputSize * outputSize * CHANNELS);
-}
-
-double mean(byte* nbhs, int* idc, int num_idc, int dim, int nbhSize){
-    double sum = 0;
-    for (int i = 0; i < num_idc; i++){
-        int idx = idc[i];
-        sum += nbhs[idx * nbhSize + dim];
-    }
-    sum /= num_idc;
-    return sum;
-}
-
-double var(byte* nbhs, int* idc, int num_idc, int dim, int nbhSize, double mean){
-    double sum = 0;
-    for (int i = 0; i < num_idc; i++){
-        int idx = idc[i];
-        sum += pow(((double) nbhs[idx * nbhSize + dim]) - mean, 2.0);
-    }
-    sum /= num_idc;
-    return sum;
 }
 
 
