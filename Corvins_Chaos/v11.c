@@ -1,6 +1,5 @@
 #include <stdio.h>
 #include <stdlib.h>
-#include <math.h>
 #include <string.h>
 
 #define STB_IMAGE_IMPLEMENTATION
@@ -16,14 +15,11 @@ typedef unsigned char byte;
 #define CHANNELS 3
 #define LEVELS 4
 #define NBH 13
-#define VAR_TH 10
 
 byte* initialize(int outputSize);
-byte* buildPyramid(byte* i, int img_size);
-void findBestMatch(byte* ga, byte* gs, int l, int xs, int ys, int outputLen, byte* nas, byte* ns);
+byte* buildPyramid(byte* i, int img_len);
 void buildNeighbourhood(byte* g, int l, int x, int y, int levelSize, int outputSize, byte* ns);
 int match(byte* na, byte* ns, int l);
-void reconPyramide(byte* is, byte* gs, int outputSize);
 void savePyramidImageLevel(byte* g, int img_size, int l, char* s);
 void saveTexture(byte* i, int img_size, const char* s);
 int wrap(int idx, int size);
@@ -31,18 +27,26 @@ int wrap(int idx, int size);
 // Synthese
 
 byte* textureSynthesis(byte* ia, int outputLen){
-    byte* is = initialize(outputLen);
+    int inputSize = INPUT_LEN * INPUT_LEN * CHANNELS;
+    int outputSize = outputLen * outputLen * CHANNELS;
+    byte* is = initialize(outputSize);
     byte* ga = buildPyramid(ia, INPUT_LEN);
     byte* gs = buildPyramid(is, outputLen);
-    int outputSize = outputLen * outputLen * CHANNELS;
+
+    int input_level_offset = 0;
+    int output_level_offset = 0;
+    for (int lev = 0; lev < LEVELS - 1; lev++){
+        input_level_offset += inputSize >> (lev << 1);
+        output_level_offset += outputSize >> (lev << 1);
+    }
 
     for (int l = LEVELS - 1; l >= 0; l--){
         printf("Level %d\n", l);
         int s_levelLen = outputLen >> l;
+        int a_levelLen = INPUT_LEN >> l;
+        int a_levelSize = a_levelLen * a_levelLen;
 
         // Alle Neighbourhoods im Vorfeld berechnen.
-        int a_levelLen = INPUT_LEN >> l;
-        int inputSize = INPUT_LEN * INPUT_LEN * CHANNELS;
         int nbh = NBH - 2 * l;
         int len = 0;
         int current_fields = nbh * nbh / 2 + 1;
@@ -62,106 +66,112 @@ byte* textureSynthesis(byte* ia, int outputLen){
                 nas_idx += len;
             }
         }
+        printf("\tbuilt neighbourhood\n");
         
         byte* ns = malloc(len);
         if(!ns){return NULL;}
-        byte* g = &gs[l * outputSize];
+
+        
+        byte* pnt = &ga[input_level_offset];
+
         for (int xs = 0; xs < s_levelLen; xs++){
             for (int ys = 0; ys < s_levelLen; ys++){
-                findBestMatch(ga, gs, l, xs, ys, outputLen, nas, ns);
+                buildNeighbourhood(gs, l, xs, ys, s_levelLen, outputSize, ns);
+                byte* na = nas;
+
+                int dst = 0;
+                for (int i = 0; i < len; i++){
+                    int dif = na[i] - ns[i];
+                    dst += dif * dif;
+                }
+                int nas_idx = 0;
+                int img_idx = 0;
+                int best_idx = 0;
+                for (int j = 0; j < a_levelSize; j++){
+                    na = &nas[nas_idx];
+                    int newDst = 0;
+                    for (int i = 0; i < len; i++){
+                        int dif = na[i] - ns[i];
+                        newDst += dif * dif;
+                    }
+                    if (newDst < dst){
+                        dst = newDst;
+                        best_idx = img_idx;
+                    } 
+                    img_idx++;
+                    nas_idx += len;
+                }
+                int base = output_level_offset + (xs * (outputLen >> l) + ys) * CHANNELS;
+                for (int i = 0; i < CHANNELS; i++){
+                    gs[base + i] = pnt[best_idx * CHANNELS + i];
+                }
             }
         }
+        input_level_offset -= inputSize >> ((l-1) << 1);
+        output_level_offset -= outputSize >> ((l-1) << 1);
+        printf("\tsynthesized level\n");
     }
 
-    reconPyramide(is, gs, outputLen);
+    memcpy(is, gs, outputSize);
     free(gs);
     free(ga);
     return is;
 }
 
 byte* initialize(int outputSize){
-    byte* is = malloc(outputSize * outputSize * CHANNELS);
+    byte* is = malloc(outputSize);
     if (!is) {
         fprintf(stderr, "Speicherzuweisung fehlgeschlagen (initialize)\n");
         exit(1);
     }
-    for (int i = 0; i < outputSize * outputSize * CHANNELS; i++) {
-        // % 256 => & 255 
+    for (int i = 0; i < outputSize; i++) {
         is[i] = (byte)(rand() & 255);
     }
     return is;
 }
 
-byte* buildPyramid(byte* i, int img_size) {
-    byte* g = malloc(LEVELS * img_size * img_size * CHANNELS);
+byte* buildPyramid(byte* i, int img_len) {
+    int img_pxls = img_len * img_len;
+    int img_size = img_pxls * CHANNELS;
+
+    int pyramid_size = img_size;
+    for (int l = 1; l < LEVELS; l++){
+        pyramid_size += img_size >> (l << 1);
+    }
+
+    byte* g = malloc(pyramid_size);
     if (!g) {
         fprintf(stderr, "Speicherzuweisung fehlgeschlagen (buildPyramid)\n");
         exit(1);
     }
 
-    int level_stride = img_size * img_size * CHANNELS;
-    memcpy(&g[0], i, level_stride);
+    memcpy(g, i, img_size);
 
+    int offset_src = 0;
+    int offset_dst = img_size;
     for (int l = 1; l < LEVELS; l++) {
-        int prev_size = img_size >> (l - 1);
+        int prev_size = img_len >> (l - 1);
         int curr_size = prev_size >> 1;
     
-        int offset_src = (l - 1) * level_stride;
-        int offset_dst = l * level_stride;
-    
         applyGaussianAndDownsample(&g[offset_src], &g[offset_dst], prev_size, curr_size);
+
+        offset_src = offset_dst;
+        offset_dst += img_size >> (l << 1);
     }
 
     return g;
 }
 
-void findBestMatch(byte* ga, byte* gs, int l, int xs, int ys, int outputLen, byte* nas, byte* ns){
-    int nbh = NBH - 2 * l;
-    int a_levelSize = INPUT_LEN >> l;
-    int s_levelSize = outputLen >> l;
-    int inputSize = INPUT_LEN * INPUT_LEN * CHANNELS;
-    int outputSize = outputLen * outputLen * CHANNELS;
-    buildNeighbourhood(gs, l, xs, ys, s_levelSize, outputSize, ns);
-    byte* na = nas;
-    byte* pnt = &ga[l * inputSize];
-
-    int len = 0;
-    int current_fields = nbh * nbh / 2 + 1;
-    if (l < LEVELS - 1){
-        len = (current_fields + ((nbh - 2) * (nbh - 2))) * CHANNELS;
-    }
-    else{
-        len = current_fields * CHANNELS;
-    }
-
-    int dst = match(na, ns, len);
-    int nas_idx = 0;
-    int img_idx = 0;
-    int best_idx = 0;
-    for (int xa = 0; xa < a_levelSize; xa++){
-        for (int ya = 0; ya < a_levelSize; ya++){
-            na = &nas[nas_idx];
-            int newDst = match(na, ns, len);
-            if (newDst < dst){
-                dst = newDst;
-                best_idx = img_idx;
-            } 
-            img_idx++;
-            nas_idx += len;
-        }
-    }
-    int base = (l * outputLen * outputLen + (xs * (outputLen >> l) + ys)) * CHANNELS;
-    for (int i = 0; i < CHANNELS; i++){
-        gs[base + i] = pnt[best_idx * CHANNELS + i];
-    }
-}
-
 void buildNeighbourhood(byte* g, int l, int x, int y, int levelSize, int fst_levelSize, byte* n){
     int nbh = NBH - 2 * l;
     int offset = nbh / 2;
-    byte* pnt = &g[l * fst_levelSize];
+    int level_offset = 0;
+    for (int lev = 0; lev < l; lev++){
+        level_offset += fst_levelSize >> (lev << 1);
+    }
+    byte* pnt = &g[level_offset];
     int bufferSize = 0;
-    int current_fields = nbh * nbh / 2 + 1;
+    int current_fields = ((nbh * nbh) >> 1) + 1;
     if (l < LEVELS - 1){
         bufferSize = (current_fields + ((nbh - 2) * (nbh - 2))) * CHANNELS;
     }
@@ -184,8 +194,9 @@ void buildNeighbourhood(byte* g, int l, int x, int y, int levelSize, int fst_lev
     }
     if (l < LEVELS - 1){
         int nbhn = nbh - 2;
-        int offsetn = nbhn / 2;   
-        byte* pntn = &g[(l + 1) * fst_levelSize];
+        int offsetn = nbhn / 2;
+        level_offset += fst_levelSize >> (l << 1); 
+        byte* pntn = &g[level_offset];
         for (int i = -offsetn; i <= offsetn; i++){
             for (int j = -offsetn; j <= offsetn; j++){
                 int xg = wrap(x/2 + i, levelSize/2);
@@ -200,18 +211,6 @@ void buildNeighbourhood(byte* g, int l, int x, int y, int levelSize, int fst_lev
     }
 }
 
-int match(byte* na, byte* ns, int len){
-    int dist = 0;
-    for (int i = 0; i < len; i++){
-        int dif = na[i] - ns[i];
-        dist += dif * dif;
-    }
-    return dist;
-}
-
-void reconPyramide(byte* is, byte* gs, int outputSize){
-    memcpy(is, gs, outputSize * outputSize * CHANNELS);
-}
 
 
 
