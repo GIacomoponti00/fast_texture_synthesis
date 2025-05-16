@@ -48,14 +48,20 @@ byte* textureSynthesis(byte* ia, int outputLen){
 
         // Alle Neighbourhoods im Vorfeld berechnen.
         int nbh = NBH - 2 * l;
+        int offset = nbh >> 1;
+        int offsetn = offset - 1;
+
         int len = 0;
-        int current_fields = nbh * nbh / 2 + 1;
+        int current_fields = ((nbh * nbh) >> 1) + 1;
         if (l < LEVELS - 1){
             len = (current_fields + ((nbh - 2) * (nbh - 2))) * CHANNELS;
         }
         else{
             len = current_fields * CHANNELS;
         }
+
+        int max_dif = len * 255 * 255;
+        
         byte* nas = malloc(a_levelLen * a_levelLen * len);
         if (!nas){return NULL;}
 
@@ -72,39 +78,90 @@ byte* textureSynthesis(byte* ia, int outputLen){
         if(!ns){return NULL;}
 
         
-        byte* pnt = &ga[input_level_offset];
+        byte* ga_level = &ga[input_level_offset];
+        byte* gs_level = &gs[output_level_offset];
+        byte* gs_level_2;
+        if (l < LEVELS - 1){
+            gs_level_2 = &gs[output_level_offset + outputSize >> (l << 1)];
+        }
 
         for (int xs = 0; xs < s_levelLen; xs++){
             for (int ys = 0; ys < s_levelLen; ys++){
-                buildNeighbourhood(gs, l, xs, ys, s_levelLen, outputSize, ns);
-                byte* na = nas;
+                // buildNeighbourhood(byte* g, int l, int x, int y, int levelSize, int fst_levelSize, byte* n)
+                // buildNeighbourhood(     gs,     l,    xs,    ys   , s_levelLen,        outputSize,      ns);
 
-                int dst = 0;
-                for (int i = 0; i < len; i++){
-                    int dif = na[i] - ns[i];
-                    dst += dif * dif;
+                int cnt = 0;
+                int maxJ = offset;
+                for (int i = -offset; i <= 0; i++){
+                    if (i == 0){maxJ = 0;}
+                    for (int j = -offset; j <= maxJ; j++){
+                        int xg = wrap(xs + i, s_levelLen);
+                        int yg = wrap(ys + j, s_levelLen);
+                        
+                        for (int c = 0; c < CHANNELS; c++){
+                            ns[cnt] = gs_level[xg * s_levelLen * CHANNELS + yg * CHANNELS + c];
+                            cnt++;
+                        }
+                    }
                 }
+                if (l < LEVELS - 1){
+                    for (int i = -offsetn; i <= offsetn; i++){
+                        for (int j = -offsetn; j <= offsetn; j++){
+                            int xg = wrap(xs/2 + i, s_levelLen/2);
+                            int yg = wrap(ys/2 + j, s_levelLen/2);
+                            
+                            for (int c = 0; c < CHANNELS; c++){
+                                ns[cnt] = gs_level_2[xg * s_levelLen/2 * CHANNELS + yg * CHANNELS + c];
+                                cnt++;
+                            }
+                        }
+                    }
+                }
+
+                byte* na, *na1;
+
+                int dst = max_dif;
+                int dst1 = max_dif;
                 int nas_idx = 0;
-                int img_idx = 0;
                 int best_idx = 0;
-                for (int j = 0; j < a_levelSize; j++){
+                int best_idx1 = 0;
+                for (int j = 0; j < a_levelSize; j+=2){
                     na = &nas[nas_idx];
+                    na1 = &nas[nas_idx + len];
                     int newDst = 0;
-                    for (int i = 0; i < len; i++){
+                    int newDst1 = 0;
+
+                    int i;
+                    for (i = 0; i < len - 3; i+=2){
+                        int dif0 = na[i] - ns[i];
+                        int dif1 = na[i+1] - ns[i+1];
+                        int dif2 = na1[i] - ns[i];
+                        int dif3 = na[i+1] - ns[i+1];
+                        newDst += dif0 * dif0 + dif1 * dif1;
+                        newDst1 += dif2 * dif2 + dif3 * dif3;
+                    }
+                    for (; i < len; i++){
                         int dif = na[i] - ns[i];
+                        int dif1 = na1[i] - ns[i];
                         newDst += dif * dif;
+                        newDst1 += dif1 * dif1;
                     }
                     if (newDst < dst){
                         dst = newDst;
-                        best_idx = img_idx;
+                        best_idx = j;
                     } 
-                    img_idx++;
-                    nas_idx += len;
+                    if (newDst1 < dst1){
+                        dst1 = newDst1;
+                        best_idx1 = j+1;
+                    } 
+                    nas_idx += len << 1;
                 }
                 int base = output_level_offset + (xs * (outputLen >> l) + ys) * CHANNELS;
-                for (int i = 0; i < CHANNELS; i++){
-                    gs[base + i] = pnt[best_idx * CHANNELS + i];
+                int best_i = (dst < dst1) ? best_idx : best_idx1;
+                for (int i = 0; i < CHANNELS - 1; i++){
+                    gs[base + i] = ga_level[best_i * CHANNELS + i];
                 }
+
             }
         }
         input_level_offset -= inputSize >> ((l-1) << 1);

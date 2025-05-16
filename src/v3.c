@@ -387,7 +387,7 @@ uint8_t * synthesize_texture(const char *input_path, int output_size)
 }
 
 
-#ifdef MAIN
+// #ifdef MAIN
 //input image
 int main(int argc, char* argv[]){
 
@@ -411,4 +411,4 @@ int main(int argc, char* argv[]){
     stbi_write_jpg("output/synthesized2.jpg", output_size, output_size, 3, synthesized, 100);
     return 0;
 }
-#endif
+// #endif
