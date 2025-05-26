@@ -179,7 +179,7 @@ void save_png(byte image[HEIGHT][WIDTH], const char *filename) {
 }
 
 int main() {
-    if (!load_input_image("input1.jpg", input_pyramid[0])) {
+    if (!load_input_image("input/input1.jpg", input_pyramid[0])) {
         return 1;
     }
 
