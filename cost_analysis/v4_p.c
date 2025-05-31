@@ -34,6 +34,7 @@ typedef struct {
 
 long count_iOPs= 0;
 long count_flOPs =0;
+long count_conversions=0;
 
 
 //----------------constants---------------------//
@@ -123,6 +124,7 @@ void gaussian_blur(uint8_t *input, int width, int height, uint8_t *output, float
                 if (sum[u] > 255.0f) sum[u] = 255.0f;//clip 
                 output[3*(y * width + x) + u] = (uint8_t)(sum[u]);
                 #ifdef ANALYSIS
+                    count_flOPs+=2;
                     count_iOPs+=2;
                 #endif
             }
@@ -238,6 +240,7 @@ float match_neighborhood(uint8_t *Na, uint8_t *Ns, int n_size){
         #ifdef ANALYSIS
             count_iOPs+=2; // comparison and i+=4 
             count_flOPs+=12;
+            count_conversions+=8;
         #endif
         float diff1 = (float)Na[i] - (float)Ns[i];
         float diff2 = (float)Na[i+1] - (float)Ns[i+1];
@@ -256,6 +259,7 @@ float match_neighborhood(uint8_t *Na, uint8_t *Ns, int n_size){
         #ifdef ANALYSIS
             count_iOPs+=2; 
             count_flOPs+=3;
+            count_conversions+=2;
         #endif
     }
 
@@ -494,7 +498,7 @@ int main(int argc, char* argv[]){
         { synthesized = synthesize_texture(image_path, output_size); } 
     ); 
 
-    printf("Number of iOPs = %lu\nNumber of flOPs = %lu\nTOTAL COST = %lu\n", count_iOPs,count_flOPs, count_iOPs+count_flOPs);
+    printf("Number of iOPs = %lu\nNumber of flOPs = %lu\nNumber of conversions = %lu\nTOTAL COST = %lu\n", count_iOPs,count_flOPs,count_conversions, count_iOPs+count_flOPs+count_conversions);
 
     stbi_write_jpg("../src/output/synthesized_v4.jpg", output_size, output_size, 3, synthesized, 100);
     return 0;
