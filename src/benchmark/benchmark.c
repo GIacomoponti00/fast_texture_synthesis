@@ -3,44 +3,60 @@
 #include <stdint.h>
 #include <time.h>
 #include "tsc_x86.h"
-#include "../v2.c"
+#include "version_selector.h"
 
-#define NUM_REPEATS 10
+#ifdef V1
+  #define VERSION_STR "v1"
+#elif defined(V2)
+  #define VERSION_STR "v2"
+#elif defined(V3)
+  #define VERSION_STR "v3"
+#elif defined(V4)
+  #define VERSION_STR "v4"
+#elif defined(V5)
+  #define VERSION_STR "v5"
+#elif defined(V6)
+  #define VERSION_STR "v6"
+#else
+  #define VERSION_STR "unknown"
+#endif
+
+#define NUM_REPEATS 3
 #define CYCLES_REQUIRED 1e6
 
 #define INPUT_LEN 64
 #define CHANNELS 3
 
-double f = 2.4; 
+float f = 3.4; 
 
 //change function declaration depending on the version you want to test
-double benchmark(uint8_t *(*func)(const char*), const char * input_path) {
+double benchmark(uint8_t *(*func)(const char*, int), const char * input_path, int output_size) {
     myInt64 cycles[NUM_REPEATS];
     int num_runs = 1;
     myInt64 start, total_cycles;
 
-    // Calibration: Increase num_runs until cycles exceed threshold
-    while (num_runs < (1 << 14)) {
-        start = start_tsc();
-        for (int i = 0; i < num_runs; i++) {
-            uint8_t *synthesized = func(input_path);
-            //does this overhead impact the cycles?
-            free(synthesized); 
-        } 
-        total_cycles = stop_tsc(start);
-        if (total_cycles >= CYCLES_REQUIRED) break;
-        num_runs *= 2;
-    }
+    // // Calibration: Increase num_runs until cycles exceed threshold
+    // while (num_runs < (1 << 14)) {
+    //     start = start_tsc();
+    //     for (int i = 0; i < num_runs; i++) {
+    //         uint8_t *synthesized = func(input_path);
+    //         //does this overhead impact the cycles?
+    //         free(synthesized); 
+    //     } 
+    //     total_cycles = stop_tsc(start);
+    //     if (total_cycles >= CYCLES_REQUIRED) break;
+    //     num_runs *= 2;
+    // }
 
-    printf("Number of runs: %d \n", num_runs); 
+    // printf("Number of runs: %d \n", num_runs); 
     
     // Measure with the determined num_runs
     for (int i = 0; i < NUM_REPEATS; i++) {
-        printf("Repeat number: %d \n", i); 
+        //printf("Repeat number: %d \n", i); 
 
         start = start_tsc();
         for (int j = 0; j < num_runs; j++){
-            uint8_t *is = func(input_path);
+            uint8_t *is = func(input_path, output_size);
             //does this overhead impact the cycles?
             free(is); 
 
@@ -62,13 +78,17 @@ double benchmark(uint8_t *(*func)(const char*), const char * input_path) {
 }
 
 int main(int argc, char *argv[]) {
-    for (int i = 0; i < 3; i ++)
-    {    
-        
-        printf("Benchmarking for size: %d \n", 128);
-        double cycles = benchmark(synthesize_texture, "../input/input_color.jpg");
-        printf("Cycles: %f \n", cycles);
-        printf("Seconds: %f \n", cycles / (f * 1e9));  
-        
+    if (argc < 2) {
+        fprintf(stderr, "Usage: %s <output_size>\n", argv[0]);
+        return 1;
     }
+
+    int output_size = atoi(argv[1]);
+    char input_path[] = "../input_color.jpg";
+
+    double cycles = benchmark(synthesize_texture, input_path, output_size);
+    double seconds = cycles / (f * 1e9);
+
+    printf("%s,%d,%.0f,%.6f\n", VERSION_STR, output_size, cycles, seconds);
+    return 0;
 }
