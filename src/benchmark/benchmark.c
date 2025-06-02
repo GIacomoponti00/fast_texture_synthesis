@@ -27,13 +27,13 @@
 #define INPUT_LEN 64
 #define CHANNELS 3
 
-float f = 3.4; 
+double f = 2.4; 
 
 //change function declaration depending on the version you want to test
 double benchmark(uint8_t *(*func)(const char*, int), const char * input_path, int output_size) {
     myInt64 cycles[NUM_REPEATS];
     int num_runs = 1;
-    myInt64 start, total_cycles;
+    myInt64 start, end, total_cycles;
 
     // // Calibration: Increase num_runs until cycles exceed threshold
     // while (num_runs < (1 << 14)) {
@@ -54,14 +54,22 @@ double benchmark(uint8_t *(*func)(const char*, int), const char * input_path, in
     for (int i = 0; i < NUM_REPEATS; i++) {
         //printf("Repeat number: %d \n", i); 
 
-        start = start_tsc();
+        cycles[i] = 0; 
+
+        // start = 0; 
+        // end = 0; 
         for (int j = 0; j < num_runs; j++){
-            uint8_t *is = func(input_path, output_size);
-            //does this overhead impact the cycles?
-            free(is); 
+
+          start = start_tsc(); 
+          uint8_t *is = func(input_path, output_size);
+          end = stop_tsc(start); 
+
+          cycles[i] += end; 
+
+          free(is); 
 
         }
-        cycles[i] = stop_tsc(start) / num_runs; // Normalize by num_runs
+        cycles[i] /= num_runs; // Normalize by num_runs
     }
     
     // Sort the cycles array to find the median
@@ -84,7 +92,7 @@ int main(int argc, char *argv[]) {
     }
 
     int output_size = atoi(argv[1]);
-    char input_path[] = "../input_color.jpg";
+    char input_path[] = "../input/input_color.jpg";
 
     double cycles = benchmark(synthesize_texture, input_path, output_size);
     double seconds = cycles / (f * 1e9);
