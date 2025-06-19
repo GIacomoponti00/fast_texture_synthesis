@@ -205,7 +205,7 @@ float match_neighborhood(uint8_t *Na, uint8_t *Ns, int n_size){
     t03 = t01+t23;
     t47 = t45+t67;
     t55 = t03 + t47;
-    sum = t55;
+    sum += t55;
     
 
 
@@ -416,7 +416,7 @@ int main(int argc, char* argv[]){
         { synthesized = synthesize_texture(image_path, output_size); } 
     ); 
 
-    stbi_write_jpg("output/synthesized_v5.jpg", output_size, output_size, 3, synthesized, 100);
+    stbi_write_jpg("output/synthesized_v6.jpg", output_size, output_size, 3, synthesized, 100);
     return 0;
 }
 // #endif
